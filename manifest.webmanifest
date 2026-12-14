@@ -1,7 +1,7 @@
 {
-  "name": "knot",
-  "short_name": "knot",
-  "description": "Your own short-video feed: endless Shorts, tied to what you love.",
+  "name": "latitude",
+  "short_name": "latitude",
+  "description": "Your own short-video feed. The freedom to choose what you watch.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

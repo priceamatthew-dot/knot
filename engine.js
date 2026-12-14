@@ -839,7 +839,7 @@ function buildFeed(mode, excludeList, limit) {
     why: reasons[it.id] || ''}));
   const errs = lkv('errors', []), last = errs[errs.length - 1];
   let problem = last && now() - last[0] < 600 ? last[1] + ': ' + last[2] : '';
-  if (!out.length && !hasKey() && !FETCHING.has(mode)) problem = KEY_RE.test(apiKey()) ? 'YouTube says today’s quota is used up. It resets at midnight Pacific.' : 'Add your YouTube API key in Settings so knot can find Shorts.';
+  if (!out.length && !hasKey() && !FETCHING.has(mode)) problem = KEY_RE.test(apiKey()) ? 'YouTube says today’s quota is used up. It resets at midnight Pacific.' : 'Add your YouTube API key in Settings so latitude can find Shorts.';
   return {items: out, fetching: FETCHING.has(mode), problem};
 }
 
@@ -867,7 +867,7 @@ function profileSummary() {
 /* ------------------------------------------------------------------ links, follows, boards */
 async function addLink(url) {
   const vid = parseYouTube(url.trim());
-  if (!vid) throw new Error('knot is YouTube-only right now: paste a YouTube Short or video link');
+  if (!vid) throw new Error('latitude is YouTube-only right now: paste a YouTube Short or video link');
   const id = 'youtube:' + vid;
   if (!pool.has(id)) {
     let title = '', who = '', cid = '', pub = 0, desc = '';
@@ -885,11 +885,11 @@ async function addLink(url) {
   return id;
 }
 async function follow(kind, value) {
-  if (kind !== 'yt') throw new Error('knot is YouTube-only right now');
+  if (kind !== 'yt') throw new Error('latitude is YouTube-only right now');
   const v = value.trim();
   const m = v.match(/(UC[\w-]{22})/), h = v.match(/youtube\.com\/(@[\w.-]+)/);
   const handle = h ? h[1] : (v.startsWith('@') ? v : '@' + v);
-  if (!m && !hasKey()) throw new Error('Add your YouTube API key in Settings first: knot uses it to look up channels.');
+  if (!m && !hasKey()) throw new Error('Add your YouTube API key in Settings first: latitude uses it to look up channels.');
   const cid = m ? m[1] : await resolveHandle(handle);
   if (!cid) throw new Error('Couldn’t find that YouTube channel. Try its @handle.');
   const label = m ? v : handle;

@@ -1,4 +1,4 @@
-/* knot sync: sign in once, and your knots, likes, boards and settings follow you between phone and laptop.
+/* latitude sync: sign in once, and your knots, likes, boards and settings follow you between phone and laptop.
    How it works: every change is a small "op". Ops are batched into documents in your account (users/<you>/log).
    Other devices apply new ops live. Now and then one device folds the log into a snapshot so loading stays fast. */
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
@@ -157,7 +157,7 @@ async function compact(force) {
 function signInScreen(msg = '') {
   const el = $('#start');
   el.classList.remove('gone');
-  el.innerHTML = `<div class="sbox auth"><img src="logo.svg" alt=""><span class="word">knot</span>
+  el.innerHTML = `<div class="sbox auth"><img src="logo.svg" alt=""><span class="word">latitude</span>
     <p class="tag-line">Sign in once and your feed, knots and boards follow you between your phone and laptop.</p>
     ${cfg ? `<button class="btn gbtn" id="gsign"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="#fff" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 01-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#fff" opacity=".85" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0012 22z"/><path fill="#fff" opacity=".7" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 000 9.2z"/><path fill="#fff" opacity=".55" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 003.1 7.4L6.4 10C7.2 7.7 9.4 5.9 12 5.9z"/></svg>Continue with Google</button>
     <details class="emailbox"><summary>Use email and password instead</summary>

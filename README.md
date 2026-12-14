@@ -1,6 +1,6 @@
-# knot (web version)
+# latitude (web version)
 
-Your own short-video feed that runs in the browser, on your phone and laptop. Sign in with the same
+latitude: the freedom to choose what you watch. Your own short-video feed that runs in the browser, on your phone and laptop. Sign in with the same
 account on both and your knots, likes, boards, focus and mix stay in sync.
 
 - No server: everything runs in the page. Hosting is free on GitHub Pages.
