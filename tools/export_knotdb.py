@@ -5,7 +5,8 @@ Run it in your knot folder:   python3 tools/export_knotdb.py
 It writes knot-export.json. In the web version: Settings -> Bring in your laptop knot -> choose that file.
 
 It copies knots, ties, likes/dislikes/views, untied creators and tags, boards, followed channels, interests,
-mix and focus, and every creator knot has found. It does NOT copy your YouTube API key.
+mix and focus, your YouTube API key, and every creator knot has found.
+The file holds your API key, so don't share it or put it on GitHub.
 """
 import json, sqlite3, sys
 from pathlib import Path
@@ -72,8 +73,8 @@ def main():
         c = compact(iid)
         if c:
             st["items"][iid] = c
-    for k in ("interests", "onboarded", "mix", "focus"):
-        if k in kv:
+    for k in ("interests", "onboarded", "mix", "focus", "yt_api_key"):
+        if kv.get(k) not in (None, "", []):
             st["settings"][k] = kv[k]
 
     out = Path.cwd() / "knot-export.json"
@@ -81,6 +82,8 @@ def main():
     print(f"Wrote {out}")
     print(f"  {len(st['knots'])} knots, {len(st['ties'])} ties, {len(st['events'])} likes/views, "
           f"{len(st['creators'])} creators, {len(st['boards'])} boards, {len(st['pins'])} saved clips")
+    if "yt_api_key" in st["settings"]:
+        print("  plus your YouTube API key (keep this file private, don't upload it to GitHub)")
     print("Now open knot on the web: Settings -> Bring in your laptop knot -> choose this file.")
 
 

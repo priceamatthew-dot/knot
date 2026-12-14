@@ -35,7 +35,7 @@ h1,h2,h3{font-family:Archivo,Inter,sans-serif;margin:0;line-height:1.08}
 .top{position:fixed;inset:0 0 auto 0;z-index:20;display:flex;align-items:center;gap:12px;padding:10px 14px;
   padding-top:max(10px,env(safe-area-inset-top));background:linear-gradient(#110c13f2 40%,#110c1300)}
 .brand{display:flex;align-items:center;gap:4px;flex:none}
-.brand img{height:30px;width:60px;object-fit:cover}
+.brand img{height:30px;width:auto}
 .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1;padding:2px}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:99px;background:var(--bg3);color:var(--mute);
@@ -58,6 +58,11 @@ kbd{font:600 12px Inter,sans-serif;background:var(--bg3);border:1px solid var(--
 .auth .link{margin-top:14px}
 .auth #amsg:empty{display:none}
 .acct{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px}
+/* clean view: the clip fills the screen; details only when you ask (i) */
+body:not(.showinfo) .meta{display:none}
+.rb.info{opacity:.75}
+body.showinfo .rb.info{opacity:1;background:var(--sun);color:#1a0e10}
+@media (min-width:641px){body .card{padding:6px 12px}body .card[data-i]:not(.cur) .media{transform:scale(.92)}}
 </style>
 </head>
 <body>
@@ -106,7 +111,7 @@ kbd{font:600 12px Inter,sans-serif;background:var(--bg3);border:1px solid var(--
 .rb:active{transform:scale(.88)}
 .rb.like.on{background:var(--hot)}
 .rb.tie{background:#d8bfd826;color:var(--thistle)}
-.rb .ti{width:40px;height:20px;object-fit:cover}
+.rb .ti{width:34px;height:auto}
 .rb.tie.on{background:var(--thistle);color:#2a1830}
 .rb .n{position:absolute;right:-2px;top:-2px;min-width:18px;height:18px;border-radius:9px;background:var(--gold);color:#1a0e10;font:700 11px/18px Inter;text-align:center;padding:0 4px}
 .rlabel{font-size:11px;color:var(--mute);margin-top:-8px}
@@ -138,7 +143,7 @@ kbd{font:600 12px Inter,sans-serif;background:var(--bg3);border:1px solid var(--
   /* phone: logo and buttons on top, knots get their own swipeable row */
   .top{flex-wrap:wrap;gap:8px 8px;padding:max(8px,env(safe-area-inset-top)) 10px 6px}
   .top .brand{margin-right:auto}
-  .top .brand img{width:64px}
+  .top .brand img{height:30px;width:auto}
   .top .brand .word{font-size:26px}
   .top .iconbtn,.top .mixbtn{height:38px}
   .top .iconbtn{width:38px}
@@ -343,6 +348,7 @@ const ago = ts => {
   return 'just now';
 };
 const knotCtx = () => S.mode.startsWith('knot:') ? +S.mode.slice(5) : null;
+I.info = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>';
 I.pin = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12a1 1 0 011 1v17l-7-4.5L5 21V4a1 1 0 011-1z"/></svg>';
 function renderMute() { const b = $('#muteBtn'); if (b) { b.innerHTML = S.muted ? I.muted : I.sound; b.classList.toggle('on', S.muted); } }
 function toggleMute() {
@@ -356,6 +362,7 @@ function whyText(it) {
   const w = it.why || '';
   if (w.startsWith('focus:')) return 'Focus: ' + w.slice(6);
   if (w.startsWith('branch:')) return 'Branching out: ' + w.slice(7);
+  if (w.startsWith('new:')) return 'New creator, like ones you love';
   return w ? 'Because you like ' + w : '';
 }
 function refreshAhead() {
@@ -501,6 +508,7 @@ function cardHTML(it, i) {
       <button class="rb untie" data-act="untie" aria-label="Untie: avoid this kind of clip" title="Untie: avoid this creator and topic everywhere (u)">${I.untie}</button>
       <span class="rlabel">untie</span>
       <a class="rb" href="${esc(it.url)}" target="_blank" rel="noopener" aria-label="Open original" title="Open original (o)">${I.open}</a>
+      <button class="rb info" data-info aria-label="Show details" title="Details: creator, caption, tags (i)">${I.info}</button>
     </div>
   </section>`;
 }
@@ -647,6 +655,7 @@ addEventListener('keydown', e => {
   else if (k === 'b') { e.stopImmediatePropagation(); act(S.active, 'pin'); }
   else if (k === 'g') { e.stopImmediatePropagation(); window.openBoards?.(); }
   else if (k === 'o') act(S.active, 'open');
+  else if (k === 'i') toggleInfo();
   else if (k === 'r') setMode('random');
   else if (k === 'f') setMode('foryou');
   else if (k === 'p') openPanel();
@@ -991,6 +1000,7 @@ function tabSettings() {
       <span><kbd>M</kbd></span><span>Sound on or off</span>
       <span><kbd>R</kbd> <kbd>F</kbd> <kbd>1</kbd>–<kbd>9</kbd></span><span>Random, For you, or explore a knot</span>
       <span><kbd>O</kbd></span><span>Open on YouTube</span>
+      <span><kbd>I</kbd> / ⓘ button</span><span>Show or hide creator, caption and tags</span>
       <span><kbd>P</kbd></span><span>This panel</span>
     </div>`;
   $('#ysave').onclick = async e => {
@@ -1018,6 +1028,13 @@ function tabSettings() {
     e.target.value = '';
   };
 }
+
+/* ---------- clean view: just the clip, details on demand ---------- */
+S.info = store('knot-info') === '1';
+function renderInfo() { document.body.classList.toggle('showinfo', S.info); }
+function toggleInfo() { S.info = !S.info; store('knot-info', S.info ? '1' : '0'); renderInfo(); toast(S.info ? 'Details on' : 'Details hidden: just the clips'); }
+renderInfo();
+feedEl.addEventListener('click', e => { if (e.target.closest('[data-info]')) { e.stopPropagation(); toggleInfo(); } }, true);
 
 /* ---------- account ---------- */
 function acctHTML() {

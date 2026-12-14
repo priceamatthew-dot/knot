@@ -42,9 +42,9 @@ const SEED_RELATED = {
   breakdancing: ['dance', 'parkour', 'calisthenics'],
 };
 const MIX = [  // 0 = focused, 1 = balanced, 2 = mix it up
-  {name: 'Focused', rand: 0.6, div: 0.7, fat: 0.12, adj: 0.25, explore: 9, terms: 2, related: 2, gamma: 1.0, branch: 0.3, other: 0.05},
-  {name: 'Balanced', rand: 1.2, div: 1.4, fat: 0.3, adj: 0.55, explore: 5, terms: 2, related: 4, gamma: 0.4, branch: 0.8, other: 0.2},
-  {name: 'Mix it up', rand: 2.0, div: 2.3, fat: 0.55, adj: 0.95, explore: 3, terms: 3, related: 7, gamma: 0.0, branch: 1.4, other: 0.6},
+  {name: 'Focused', rand: 0.6, div: 0.7, fat: 0.12, adj: 0.25, explore: 9, terms: 2, related: 2, gamma: 1.0, branch: 0.3, other: 0.05, novel: 0.5, ideas: 1},
+  {name: 'Balanced', rand: 1.2, div: 1.4, fat: 0.3, adj: 0.55, explore: 5, terms: 2, related: 4, gamma: 0.4, branch: 0.8, other: 0.2, novel: 1.1, ideas: 2},
+  {name: 'Mix it up', rand: 2.0, div: 2.3, fat: 0.55, adj: 0.95, explore: 3, terms: 3, related: 7, gamma: 0.0, branch: 1.4, other: 0.6, novel: 1.9, ideas: 3},
 ];
 const HALF_LIFE = 45 * 86400;
 const FOLD_AFTER = 10 * 86400;   // events older than this get folded into running totals
@@ -216,6 +216,7 @@ function applyOp(o) {
       break;
     case 'state':  // a whole state at once (used by the laptop import)
       mergeImported(o.st);
+      if (o.st.settings && o.st.settings.yt_api_key) { lkvSet('quota_until', 0); setTimeout(() => topUpAsync('random'), 0); }
       break;
   }
 }
@@ -223,7 +224,8 @@ function applyOp(o) {
 function mergeImported(s) {
   for (const k of ['knots', 'avoid', 'sources', 'boards', 'pins', 'ties', 'items']) Object.assign(st[k], s[k] || {});
   for (const [cid, c] of Object.entries(s.creators || {})) if (!st.creators[cid]) st.creators[cid] = c;
-  for (const [k, v] of Object.entries(s.settings || {})) if (st.settings[k] === undefined || k === 'interests') { st.settings[k] = v; st.setTs[k] = now(); }
+  // settings from the laptop win (key, interests, mix, focus), except empty ones
+  for (const [k, v] of Object.entries(s.settings || {})) if (v !== '' && v != null && !(Array.isArray(v) && !v.length)) { st.settings[k] = v; st.setTs[k] = now(); }
   const have = new Set(st.events.map(e => e.id));
   for (const e of s.events || []) if (!have.has(e.id)) st.events.push(e);
   st.events.sort((a, b) => a.ts - b.ts);
@@ -251,6 +253,9 @@ function foldOld(force) {
     F.counts[e.type] = (F.counts[e.type] || 0) + 1;
     if (e.type === 'view') F.watch_ms += e.ms || 0;
   }
+  const cre = new Set(F.cre || []);
+  for (const e of old) { const it = itemOf(e.item_id); if (it && it.creator) cre.add(it.creator.toLowerCase()); }
+  F.cre = [...cre].slice(-8000);
   F.seen = [...foldSeen].slice(-40000); F.liked = [...foldLiked].slice(-5000);
   st.events = st.events.filter(e => !(e.ts < cut && e.type !== 'untie'));
   // keep only the compact items something still points at
@@ -377,6 +382,112 @@ async function harvest(cid, extra = []) {
   return n;
 }
 async function harvestHandle(h) { const cid = await resolveHandle(h); return cid ? harvest(cid) : 0; }
+
+/* ------------------------------------------------------------------ getting smarter
+   1. Look closer at clips you love: the creator's own keywords and YouTube's topic labels become finer taste tags
+      and new search ideas (1 quota unit per 50 clips).
+   2. Follow recommendations: creators list channels they recommend on their channel page. Channels recommended by
+      creators you like get harvested early (1 unit per creator). */
+const wikiTopic = u => { try { return decodeURIComponent(u.split('/wiki/')[1] || '').replace(/_/g, ' ').replace(/\s*\(.*\)\s*/g, '').trim().toLowerCase(); } catch (e) { return ''; } };
+const cleanTerm = (t, creator) => {
+  t = String(t || '').toLowerCase().replace(/[#"]/g, '').replace(/\s+/g, ' ').trim();
+  const c = String(creator || '').toLowerCase();
+  if (t.length < 3 || t.length > 28 || GENERIC_TAGS.has(t.replace(/ /g, '')) || /shorts?$|^#|http|\d{4}/.test(t)) return '';
+  if (c && (t.includes(c) || c.includes(t))) return '';  // the creator's own name isn't an idea
+  return t;
+};
+function lovedItems() {
+  const w = new Map();
+  const add = (id, v) => w.set(id, (w.get(id) || 0) + v);
+  for (const e of st.events) {
+    if (e.type === 'like') add(e.item_id, 3);
+    else if (e.type === 'view' && (e.ms || 0) >= 12000) add(e.item_id, Math.min(e.ms / 20000, 1.5));
+  }
+  for (const [k] of Object.entries(st.ties)) add(k.split('|')[0], 4);
+  for (const [k] of Object.entries(st.pins)) add(k.split('|')[0], 3.5);
+  return w;
+}
+function needsEnrich() { const done = new Set(lkv('enriched', [])); for (const id of lovedItems().keys()) if (id.startsWith('youtube:') && !done.has(id)) return true; return false; }
+async function enrich() {
+  const done = new Set(lkv('enriched', [])), loved = lovedItems();
+  const todo = [...loved].filter(([id]) => id.startsWith('youtube:') && !done.has(id)).sort((a, b) => b[1] - a[1]).slice(0, 50);
+  if (!todo.length) return 0;
+  quotaUse('units');
+  const d = await ytApi('videos', {part: 'snippet,topicDetails', id: todo.map(([id]) => id.slice(8)).join(',')});
+  const ideas = lkv('ideas', {}), wOf = new Map(todo);
+  for (const v of d.items || []) {
+    const id = 'youtube:' + v.id, sn = v.snippet || {}, w = wOf.get(id) || 1;
+    const terms = (sn.tags || []).map(t => cleanTerm(t, sn.channelTitle)).filter(Boolean).slice(0, 8);
+    const topics = ((v.topicDetails || {}).topicCategories || []).map(wikiTopic).filter(t => t && !['lifestyle', 'entertainment', 'hobby', 'society'].includes(t));
+    const newTags = terms.slice(0, 6).concat(topics).map(t => '#' + t.replace(/ /g, ''));
+    const it = pool.get(id);
+    if (it) { const add = newTags.filter(t => !it.tags.includes(t)); if (add.length) { it.tags = it.tags.concat(add); poolDirty.set(id, it); } }
+    else if (st.items[id]) { const c = st.items[id]; c.g = [...new Set((c.g || []).concat(newTags))]; }
+    for (const t of terms) ideas[t] = (ideas[t] || 0) + w;
+    for (const t of topics) ideas[t] = (ideas[t] || 0) + w * 0.6;
+  }
+  for (const [id] of todo) done.add(id);
+  const top = Object.entries(ideas).sort((a, b) => b[1] - a[1]).slice(0, 300);
+  lkvSet('ideas', Object.fromEntries(top)); lkvSet('enriched', [...done].slice(-4000));
+  bump();
+  return 0;
+}
+function likedCreators(min = 1.5) {
+  const aff = globalAff();
+  return Object.entries(st.creators).map(([cid, c]) => [cid, aff.get(creatorTag(c.name))]).filter(p => p[1] >= min).sort((a, b) => b[1] - a[1]);
+}
+async function followRecommendations() {
+  const fresh = likedCreators().filter(([cid]) => lkv('feat:' + cid) === undefined).slice(0, 3);
+  let found = 0;
+  for (const [src] of fresh) {
+    quotaUse('units');
+    const d = await ytApi('channelSections', {part: 'contentDetails', channelId: src}).catch(e => { if (e.status === 404) return {}; throw e; });
+    const recs = [...new Set((d.items || []).flatMap(s => (s.contentDetails || {}).channels || []))].filter(c => c.startsWith('UC') && c !== src).slice(0, 25);
+    lkvSet('feat:' + src, recs.length);
+    if (!recs.length) continue;
+    const known = recs.filter(c => st.creators[c]), unknown = recs.filter(c => !st.creators[c]);
+    const inherit = (st.creators[src]?.tags || []).filter(t => t.startsWith('kw:')).slice(0, 4);  // same topics as who recommended them
+    const list = known.map(c => [c, '', ['sim:' + src].concat(inherit)]);
+    if (unknown.length) {
+      quotaUse('units');
+      const ch = await ytApi('channels', {part: 'snippet', id: unknown.join(',')}).catch(() => ({}));
+      for (const c of ch.items || []) list.push([c.id, (c.snippet || {}).title || '', ['sim:' + src].concat(inherit)]);
+    }
+    if (list.length) { commit({o: 'cr', list, ts: now()}); found += list.length; }
+  }
+  return found;
+}
+/* how much a creator looks like ones you already like: recommended by them, or found by the same searches */
+function creatorSimilarity() {
+  const liked = likedCreators(1.0), kwW = new DefMap(() => 0), simW = {};
+  for (const [cid, a] of liked) {
+    const w = Math.min(a, 8);
+    simW[cid.toLowerCase()] = w;  // tags are stored lowercase
+    for (const t of st.creators[cid].tags) if (t.startsWith('kw:')) kwW.add(t, w);
+  }
+  return cid => {
+    const c = st.creators[cid]; if (!c) return 0;
+    let s = 0;
+    for (const t of c.tags) {
+      if (t.startsWith('sim:')) s += 0.5 * (simW[t.slice(4)] || 0);
+      else if (t.startsWith('kw:')) s += 0.08 * kwW.get(t);
+    }
+    return Math.min(s, 6);
+  };
+}
+function ideaTerms(n, exclude = []) {
+  if (n <= 0) return [];
+  const ex = new Set(exclude.map(t => t.toLowerCase())), t0 = now();
+  return Object.entries(lkv('ideas', {}))
+    .filter(([t]) => !ex.has(t))
+    .map(([t, w]) => [t, w / (1 + (t0 - lkv('last:' + t, 0) < 2 * 86400 ? 4 : 0)) * (0.7 + rnd() * 0.6)])  // rotate through ideas
+    .sort((a, b) => b[1] - a[1]).slice(0, n).map(p => p[0]);
+}
+function seenCreators() {
+  const s = new Set(st.fold.cre || []);
+  for (const e of st.events) { const it = itemOf(e.item_id); if (it && it.creator) s.add(it.creator.toLowerCase()); }
+  return s;
+}
 
 /* ------------------------------------------------------------------ taste model */
 function eventWeight(e) {
@@ -572,20 +683,24 @@ function diversify(scored, limit, M, bucket, recent) {
 const FETCHING = new Set();
 const staleFirst = (terms, k = 3) => [...new Set(terms)].sort((a, b) => lkv('last:' + a, 0) - lkv('last:' + b, 0)).slice(0, k);
 function pickCreators(match = null, k = 4, exclude = []) {
-  const aff = globalAff(), avoid = avoided(), t = now(), out = [];
+  const aff = globalAff(), avoid = avoided(), t = now(), out = [], sim = creatorSimilarity(), M = mix();
   for (const [cid, c] of Object.entries(st.creators)) {
     if (exclude.includes(cid) || avoid.has(creatorTag(c.name))) continue;
     let rel = 1;
     if (match) { rel = c.tags.filter(x => match.has(x)).length; if (!rel) continue; }
     const stale = Math.min((t - ((loc.cr[cid] || {}).last_pull || 0)) / 3600, 24) / 24;
     const like = Math.max(Math.min(aff.get(creatorTag(c.name)), 6), -6);
-    out.push([rel * 2 + like * 0.5 + stale * 3 + rnd() * 1.5, cid]);
+    const fresh = (loc.cr[cid] || {}).last_pull ? 0 : 1.2 * M.novel;  // never harvested: give them a shot
+    out.push([rel * 2 + like * 0.5 + stale * 3 + sim(cid) * 0.8 + fresh + rnd() * 1.5, cid]);
   }
   return out.sort((a, b) => b[0] - a[0]).slice(0, k).map(p => p[1]);
 }
 
 function plan(mode) {
   const jobs = [], canDiscover = searchOk();
+  // the smart jobs run whenever there's something new to learn from (and not more than once a minute)
+  if (unitsOk() && now() - lkv('enrich_at', 0) > 60 && needsEnrich()) { lkvSet('enrich_at', now()); jobs.push(['learning from clips you love', enrich]); }
+  if (unitsOk() && now() - lkv('recs_at', 0) > 120 && likedCreators().some(([cid]) => lkv('feat:' + cid) === undefined)) { lkvSet('recs_at', now()); jobs.push(['following creators\u2019 recommendations', followRecommendations]); }
   const disc = (terms, n = 2) => { for (const t of staleFirst(terms, n)) { lkvSet('last:' + t, now()); jobs.push([`search '${t}'`, () => discover(t)]); } };
   const harv = cids => { for (const cid of cids) jobs.push(['harvest', () => harvest(cid)]); };
   if (mode === 'random') {
@@ -593,12 +708,15 @@ function plan(mode) {
     for (const s of sample(mine, 3)) jobs.push([s.label, () => harvest(s.value)]);
     if (known < 12) for (const h of sample(STARTER_CHANNELS, 6)) jobs.push([`YouTube ${h}`, () => harvestHandle(h)]);
     harv(pickCreators(null, known < 12 ? 2 : 6));
-    if (canDiscover && quotaLeft().search > 20) disc(focusTerms().length ? focusTerms().slice(0, 1) : [choice(BROAD_TOPICS)], 1);
+    const idea = ideaTerms(1)[0];
+    if (canDiscover && quotaLeft().search > 20) disc(focusTerms().length ? focusTerms().slice(0, 1) : [idea && rnd() < 0.65 ? idea : choice(BROAD_TOPICS)], 1);
+    harv(pickCreators(null, 2).filter(c => creatorSimilarity()(c) > 0));
   } else if (mode === 'foryou') {
     const interests = setting('interests', []), M = mix();
     const learned = learnedTerms(globalAff(), interests, 2);
+    const ideas = ideaTerms(M.ideas, interests);
     const terms = focusTerms().concat(interests, relatedWords(interests.concat(learned), M.related), learned);
-    if (canDiscover) disc(terms, M.terms);
+    if (canDiscover) { disc(terms, M.terms); disc(ideas, Math.max(1, M.ideas - 1)); }
     harv(pickCreators(new Set(terms.map(t => 'kw:' + t)), 4));
     harv(pickCreators(null, 2));
   } else if (mode.startsWith('knot:')) {
@@ -653,6 +771,12 @@ function buildFeed(mode, excludeList, limit) {
   const blocked = new Set([...avoid].filter(t => t.startsWith('@') || t.startsWith('u/')));
   const pushed = new Set([...avoid].filter(t => !blocked.has(t)));
   const fat = recentFatigue(), t = now();
+  const seenCr = seenCreators(), sim = creatorSimilarity();
+  const crByName = {};
+  for (const [cid, c] of Object.entries(st.creators)) crByName[(c.name || '').toLowerCase()] = cid;
+  const isNew = it => it.creator && !seenCr.has(it.creator.toLowerCase());
+  const simOf = it => sim(it.ref || crByName[(it.creator || '').toLowerCase()]);
+  const novelty = it => (isNew(it) ? M.novel : 0) + 0.35 * simOf(it);
   const unseen = items.filter(it => !exclude.has(it.id) && !seen.has(it.id) && !it.tags.some(g => blocked.has(g)));
   const inter = (set, tags) => tags.filter(g => set.has(g));
   const taste = it => { let s = 0; for (const g of it.tags) if (!PLATFORMS.has(g)) s += compress(aff.get(g)); return s / Math.sqrt(Math.max(it.tags.length, 1)); };
@@ -664,7 +788,7 @@ function buildFeed(mode, excludeList, limit) {
 
   if (mode === 'random') {
     const base = unseen.filter(it => taste(it) > -6 && !inter(pushed, it.tags).length);
-    scored = base.map(it => [rnd() * 3 + 0.25 * taste(it) + boost(it) - M.fat * tired(it), it]);
+    scored = base.map(it => [rnd() * 3 + 0.25 * taste(it) + boost(it) + 0.6 * novelty(it) - M.fat * tired(it), it]);
     for (const it of base) if (inter(focus, it.tags).length) bucket.set(it.id, 'focus');
     wantMore = base.length < 40;
   } else if (mode === 'foryou') {
@@ -672,6 +796,7 @@ function buildFeed(mode, excludeList, limit) {
     [prof, kws] = knotProfile(setting('interests', []), []);
     for (const [g, v] of aff) prof.add(g, compress(v) * 0.6);
     rel = expand(prof, kws, M.adj);
+    for (const idea of ideaTerms(8, kws)) rel.add('kw:' + idea);  // new ideas ride the branch-out lane
     let strong = 0;
     for (const it of unseen) {
       const ks = kscore(it, prof, kws);
@@ -679,7 +804,7 @@ function buildFeed(mode, excludeList, limit) {
       if (inter(focus, it.tags).length) bucket.set(it.id, 'focus');
       else { const b = bestKw(it, kws, rel); bucket.set(it.id, b !== 'other' ? b : 't:' + (bestReason(it, prof) || 'other')); }
       const fresh = 0.8 / (1 + (t - (it.published || it.added)) / (7 * 86400));
-      scored.push([ks - pen(it) + fresh + boost(it) - M.fat * tired(it) + gauss(0, M.rand), it]);
+      scored.push([ks - pen(it) + fresh + boost(it) + novelty(it) - M.fat * tired(it) + gauss(0, M.rand), it]);
     }
     wantMore = strong < 25;
   } else {
@@ -692,7 +817,7 @@ function buildFeed(mode, excludeList, limit) {
       const s = kscore(it, prof, kws);
       if (s <= 0 && !inter(focus, it.tags).length) continue;
       bucket.set(it.id, inter(focus, it.tags).length ? 'focus' : bestKw(it, kws, rel));
-      scored.push([s - pen(it) + 0.4 * taste(it) + boost(it) - M.fat * tired(it) + gauss(0, M.rand), it]);
+      scored.push([s - pen(it) + 0.4 * taste(it) + boost(it) + 0.6 * novelty(it) - M.fat * tired(it) + gauss(0, M.rand), it]);
     }
     wantMore = scored.length < 25;
   }
@@ -702,6 +827,7 @@ function buildFeed(mode, excludeList, limit) {
   for (const it of picked) {
     const f = inter(focus, it.tags).sort();
     if (f.length) reasons[it.id] = 'focus:' + f[0];
+    else if (isNew(it) && simOf(it) > 0.5) reasons[it.id] = 'new:@' + (it.creator || '').toLowerCase();
     else if (prof) {
       const r = bestReason(it, prof);
       reasons[it.id] = r && (rel.has('kw:' + r) || rel.has('#' + r.replace(/ /g, '')) || rel.has(r)) ? 'branch:' + r : r;
@@ -826,6 +952,7 @@ async function handle(path, opt = {}) {
         if (t === 'like' || t === 'dislike') ops.push({o: 'unev', item_id: iid, types: ['like', 'dislike'], ts: now()});
         ops.push(ev(iid, t, b.ms, kid));
         commit(...ops);
+        if (t === 'like') topUpAsync(kid ? 'knot:' + kid : 'foryou');
       }
       return {ok: true};
     }
