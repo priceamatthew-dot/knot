@@ -1,4 +1,4 @@
-/* knot boards: bright, Pinterest-style places to keep the Shorts you love. */
+/* pick boards: bright, Pinterest-style places to keep the Shorts you love. */
 (() => {
 const K = window.K;
 if (!K) return;

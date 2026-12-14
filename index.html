@@ -64,6 +64,12 @@ body:not(.showinfo) .meta{display:none}
 body.showinfo .rb.info{opacity:1;background:var(--sun);color:#1a0e10}
 .rb.cc.on{background:var(--sun);color:#1a0e10}
 @media (min-width:641px){body .card{padding:6px 12px}body .card[data-i]:not(.cur) .media{transform:scale(.92)}}
+/* iPhone shared player: sits exactly over the clip you're on */
+#solo{position:fixed;z-index:2;opacity:0;pointer-events:none;transition:opacity .18s;border-radius:var(--r);overflow:hidden;background:#000}
+#solo.on{opacity:1;pointer-events:auto}
+#solo.on.away{opacity:0;pointer-events:none;transition:opacity .08s}
+#solo iframe{width:100%;height:100%;border:0;display:block}
+@media (max-width:640px){#solo{border-radius:0;inset:0!important;width:auto!important;height:auto!important}}
 </style>
 </head>
 <body>
@@ -74,7 +80,7 @@ body.showinfo .rb.info{opacity:1;background:var(--sun);color:#1a0e10}
   <button class="mixbtn" id="mixBtn" title="How adventurous the feed is (x)" aria-label="Mix level"></button>
   <button class="iconbtn" id="openBoards" aria-label="Your boards" title="Boards (g)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="8" height="11" rx="2"/><rect x="13" y="3" width="8" height="7" rx="2"/><rect x="3" y="16" width="8" height="5" rx="2"/><rect x="13" y="12" width="8" height="9" rx="2"/></svg></button>
   <button class="iconbtn" id="muteBtn" aria-label="Sound on or off" title="Sound (m)"></button>
-  <button class="iconbtn" id="openPanel" aria-label="Your profile and knots" title="Profile and knots (p)">
+  <button class="iconbtn" id="openPanel" aria-label="Your profile and picks" title="Profile and picks (p)">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
   </button>
 </header>
@@ -141,7 +147,7 @@ body.showinfo .rb.info{opacity:1;background:var(--sun);color:#1a0e10}
   .rb{background:#0009;backdrop-filter:blur(6px)}
   .rlabel{display:none}
   .meta{padding-right:76px;padding-bottom:max(18px,env(safe-area-inset-bottom))}
-  /* phone: logo and buttons on top, knots get their own swipeable row */
+  /* phone: logo and buttons on top, picks get their own swipeable row */
   .top{flex-wrap:wrap;gap:8px 8px;padding:max(8px,env(safe-area-inset-top)) 10px 6px}
   .top .brand{margin-right:auto}
   .top .brand img{height:30px;width:auto}
@@ -177,7 +183,7 @@ body.showinfo .rb.info{opacity:1;background:var(--sun);color:#1a0e10}
 @keyframes drift1{to{transform:translate(18vw,22vh) scale(1.15)}}
 @keyframes drift2{to{transform:translate(24vw,12vh) scale(1.15)}}
 @keyframes drift3{to{transform:translate(-28vw,-32vh) scale(1.2)}}
-.feed{position:relative;z-index:1}
+.feed{position:relative}
 .card .media{transition:transform .6s cubic-bezier(.2,.8,.2,1),filter .6s,box-shadow .6s}
 .card[data-i]:not(.cur) .media{transform:scale(.88);filter:brightness(.45) saturate(.8)}
 .card.cur .media{box-shadow:0 30px 90px #000b,0 0 0 1px #ffffff14}
@@ -293,12 +299,12 @@ code.box{display:block;background:var(--bg);border:1px solid var(--line);border-
 .bm{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;background:var(--sun);color:#1a0e10;font-weight:700;text-decoration:none;margin-top:8px}
 </style>
 <div class="scrim" id="scrim"></div>
-<div class="pop" id="tiepop" role="dialog" aria-label="Tie to a knot"></div>
+<div class="pop" id="tiepop" role="dialog" aria-label="Connect to a pick"></div>
 <aside class="panel" id="panel" aria-label="Profile">
   <div class="phead"><h2>Your profile</h2>
     <button class="iconbtn" id="closePanel" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="tabs" role="tablist">
-    <button class="tab on" data-tab="knots">Knots</button>
+    <button class="tab on" data-tab="knots">Picks</button>
     <button class="tab" data-tab="interests">Interests</button>
     <button class="tab" data-tab="taste">Taste</button>
     <button class="tab" data-tab="add">Add clips</button>
@@ -318,7 +324,7 @@ const SUGGEST = ['skateboarding', 'cooking', 'cars', 'gaming', 'comedy', 'animal
   'basketball', 'soccer', 'fails', 'satisfying', 'magic tricks', 'parkour', 'snowboarding', 'fishing', 'woodworking', 'dance', 'tech', 'nature'];
 const I = {
   like: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.4h2c.7-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg>',
-  tie: '<img src="knot.svg" alt="" class="ti">',
+  tie: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5a4.5 4.5 0 006.4.4l3-3a4.5 4.5 0 00-6.4-6.4l-1.2 1.2"/><path d="M14 10.5a4.5 4.5 0 00-6.4-.4l-3 3a4.5 4.5 0 006.4 6.4l1.2-1.2"/></svg>',
   dislike: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.2 5.6 9.4 9.4l2.5 2.4-1.9 3.6 1.4 4.3C8.6 18.1 3.5 14.4 2.3 10.2 1.3 6.7 3.4 4.4 6.6 4.4c1.9 0 3.6.5 4.6 1.2z"/><path d="M13.4 5.4c1-.6 2.4-1 4-1 3.2 0 5.3 2.3 4.3 5.8-1.2 4.2-6.3 7.9-8.6 9.6l-1.2-4.2 2.1-3.7-2.6-2.4z"/></svg>',
   untie: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.3 7.8L20 19M8.3 16.2L20 5"/></svg>',
   open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>',
@@ -361,7 +367,7 @@ function toggleMute() {
 }
 let tagT = 0;
 function whyText(it) {
-  if (it.knots?.length) return 'Tied to ' + it.knots.map(knotName).join(', ');
+  if (it.knots?.length) return 'Connected to ' + it.knots.map(knotName).join(', ');
   const w = it.why || '';
   if (w.startsWith('focus:')) return 'Focus: ' + w.slice(6);
   if (w.startsWith('branch:')) return 'Branching out: ' + w.slice(7);
@@ -424,7 +430,7 @@ function renderChips() {
   const c = (mode, label, cls = '', icon = '') => `<button class="chip ${cls} ${S.mode === mode ? 'on' : ''}" data-mode="${esc(mode)}">${icon}${label}</button>`;
   $('#chips').innerHTML = c('random', 'Random', '', I.shuffle) + c('foryou', 'For you', '', I.spark)
     + S.knots.map((k, n) => c('knot:' + k.id, esc(k.name) + (n < 9 ? ` <kbd>${n + 1}</kbd>` : ''), 'knot')).join('')
-    + '<button class="chip add" data-newknot>+ Knot</button>';
+    + '<button class="chip add" data-newknot>+ Pick</button>';
   $('#chips .on')?.scrollIntoView({inline: 'nearest', block: 'nearest'});
 }
 $('#chips').addEventListener('click', e => {
@@ -437,7 +443,7 @@ function setMode(m) {
   finishWatch();
   S.mode = m; store('knot-mode', m);
   renderChips(); resetFeed();
-  if (m.startsWith('knot:')) toast('Exploring the ' + knotName(+m.slice(5)) + ' knot');
+  if (m.startsWith('knot:')) toast('Exploring the ' + knotName(+m.slice(5)) + ' pick');
 }
 
 /* ---------------- feed ---------------- */
@@ -481,7 +487,7 @@ function endCard(waiting) {
   let h, p, b = '';
   const knot = S.mode.startsWith('knot:') ? S.knots.find(k => 'knot:' + k.id === S.mode) : null;
   if (waiting) { h = S.items.length ? 'Tying on more…' : 'Untangling fresh clips…'; p = 'Harvesting fresh Shorts from YouTube. The very first load can take half a minute.'; }
-  else if (knot) { h = `The ${esc(knot.name)} knot ran out`; p = 'Give it more keywords, or tie clips to it while you scroll Random. It learns from every clip you tie.' + (S.hasKey ? '' : ' A free YouTube key (Settings) makes knots find far more.'); b = `<button class="btn thistle" data-editknot="${knot.id}">Edit this knot</button><button class="btn ghost" data-mode="random">Scroll Random</button>`; }
+  else if (knot) { h = `The ${esc(knot.name)} pick ran out`; p = 'Give it more keywords, or connect clips to it while you scroll Random. It learns from every clip you connect.' + (S.hasKey ? '' : ' A free YouTube key (Settings) makes picks find far more.'); b = `<button class="btn thistle" data-editknot="${knot.id}">Edit this pick</button><button class="btn ghost" data-mode="random">Scroll Random</button>`; }
   else if (!S.items.length && (S.problem || S.badKey)) { h = 'Couldn\u2019t find Shorts'; p = S.badKey ? 'The saved YouTube key isn\u2019t a real key (they start with AIza). Paste it again in Settings.' : 'Last problem: ' + esc(S.problem); b = '<button class="btn" data-again>Try again</button><button class="btn ghost" data-settings>Open Settings</button>'; }
   else { h = 'You\u2019ve seen it all for now'; p = 'New clips get pulled every 20 minutes.' + (S.hasKey ? '' : ' Add a free YouTube key in Settings for a much bigger pool.'); b = '<button class="btn" data-again>Look again</button>'; }
   return `<section class="card end"><div class="empty"><img src="logo.svg" alt="" class="${waiting ? 'spin' : ''}"><h2>${h}</h2><p>${p}</p><div class="row" style="justify-content:center">${b}</div></div></section>`;
@@ -499,17 +505,17 @@ function cardHTML(it, i) {
         <div class="who">${esc(who)}${ago(it.published) ? `<span class="age">· ${ago(it.published)}</span>` : ''}</div>
         ${it.title ? `<p class="ttl">${esc(it.title)}</p>` : ''}
         <div class="why ${it.why?.startsWith('branch:') && !it.knots.length ? 'branch' : ''}">${esc(why)}</div>
-        <div class="tags">${tags.map(t => `<button class="tag ${S.focus?.includes(t) ? 'foc' : ''}" data-tag="${esc(t)}" title="Double-click to focus on ${esc(t)}. Single click makes a knot from it.">${esc(t)}</button>`).join('')}</div>
+        <div class="tags">${tags.map(t => `<button class="tag ${S.focus?.includes(t) ? 'foc' : ''}" data-tag="${esc(t)}" title="Double-click to focus on ${esc(t)}. Single click makes a pick from it.">${esc(t)}</button>`).join('')}</div>
       </div>
     </div>
     <div class="rail">
       <button class="rb like ${it.liked ? 'on' : ''}" data-act="like" aria-label="Like" title="Like (l, or double-click)">${I.like}</button>
       <button class="rb dis ${it.disliked ? 'on' : ''}" data-act="dislike" aria-label="Dislike" title="Dislike: less like this here (d)">${I.dislike}</button>
-      <button class="rb tie ${it.knots.length ? 'on' : ''}" data-act="tie" aria-label="Tie to a knot" title="Tie to a knot (t)">${I.tie}${it.knots.length ? `<span class="n">${it.knots.length}</span>` : ''}</button>
-      <span class="rlabel">tie</span>
+      <button class="rb tie ${it.knots.length ? 'on' : ''}" data-act="tie" aria-label="Connect to a pick" title="Connect to a pick (t)">${I.tie}${it.knots.length ? `<span class="n">${it.knots.length}</span>` : ''}</button>
+      <span class="rlabel">connect</span>
       <button class="rb pin ${it.boards?.length ? 'on' : ''}" data-act="pin" aria-label="Save to a board" title="Save to a board (b)">${I.pin}</button>
-      <button class="rb untie" data-act="untie" aria-label="Untie: avoid this kind of clip" title="Untie: avoid this creator and topic everywhere (u)">${I.untie}</button>
-      <span class="rlabel">untie</span>
+      <button class="rb untie" data-act="untie" aria-label="Cut: avoid this kind of clip" title="Cut: avoid this creator and topic everywhere (u)">${I.untie}</button>
+      <span class="rlabel">cut</span>
       <a class="rb" href="${esc(it.url)}" target="_blank" rel="noopener" aria-label="Open original" title="Open original (o)">${I.open}</a>
       <button class="rb cc ${S.cc ? 'on' : ''}" data-cc aria-label="Captions" title="Captions on or off (c)">${I.cc}</button>
       <button class="rb info" data-info aria-label="Show details" title="Details: creator, title, tags (i)">${I.info}</button>
@@ -531,11 +537,74 @@ const cardEl = i => feedEl.querySelector(`.card[data-i="${i}"]`);
 // iPhones and iPads only let videos start on their own while muted
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const ifr = src => `<iframe src="${esc(src)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+/* ---------------- iPhone: one shared player ----------------
+   iOS only lets a video start on its own after you've tapped that same player. So on iPhone, latitude keeps ONE
+   YouTube player on screen and swaps clips inside it as you scroll: tap it once, and every clip after that plays by itself. */
+const SOLO = IOS;
+let solo = null, soloBox = null, soloReady = false, soloVid = '', soloQ = [], soloState = -1, soloUm = 0, soloHintT = 0, soloTapped = false, soloPlayingAt = 0;
+function soloPost(func, args = []) {
+  if (!solo) return;
+  const m = JSON.stringify({event: 'command', func, args});
+  soloReady ? solo.contentWindow.postMessage(m, '*') : soloQ.push(m);
+}
+function soloPlace() {
+  const card = cardEl(S.active); if (!soloBox || !card) return;
+  const r = card.querySelector('.media').getBoundingClientRect();
+  Object.assign(soloBox.style, {left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px'});
+}
+function soloInit(vid) {
+  soloBox = document.createElement('div'); soloBox.id = 'solo';
+  soloBox.innerHTML = ifr(`https://www.youtube.com/embed/${vid}?autoplay=1&mute=1&playsinline=1&controls=0&rel=0&modestbranding=1&enablejsapi=1${S.cc ? '&cc_load_policy=1&cc_lang_pref=en&hl=en' : ''}&origin=${encodeURIComponent(location.origin)}`);
+  document.body.appendChild(soloBox);
+  solo = soloBox.querySelector('iframe'); soloVid = vid;
+  solo.onload = () => {
+    solo.contentWindow.postMessage(JSON.stringify({event: 'listening', id: 'solo', channel: 'widget'}), '*');
+    soloReady = true; soloQ.splice(0).forEach(m => solo.contentWindow.postMessage(m, '*'));
+  };
+}
+function soloPlay(it) {
+  if (!solo) soloInit(it.embed);
+  else if (soloVid !== it.embed) { soloVid = it.embed; soloPost('loadVideoById', [{videoId: it.embed, startSeconds: 0}]); }
+  else soloPost('playVideo');
+  if (S.cc) soloPost('loadModule', ['captions']);
+  if (S.muted) soloPost('mute'); else { soloUm = Date.now(); soloPost('unMute'); }
+  soloPlace(); setTimeout(soloPlace, 700);  // again once the clip has finished growing into place
+  soloBox.classList.add('on'); soloBox.classList.remove('away');
+  clearTimeout(soloHintT);
+  soloHintT = setTimeout(() => { if (soloState !== 1 && !S.paused && S.started && !soloTapped) toast('Tap the video once to start it. After that, clips play on their own as you scroll'); }, 2600);
+}
+function soloOnState(st) {
+  soloState = st;
+  const card = cardEl(S.active); if (card) card.dataset.ps = st;
+  if (st === 1) { clearTimeout(soloHintT); soloPlayingAt = Date.now(); if (soloUm && !S.muted) soloPost('unMute'); }
+  if (st === 0) { soloPost('seekTo', [0, true]); soloPost('playVideo'); }  // loop the clip
+  // it was playing after we asked for sound, then stopped on its own: iPhone said no to sound
+  if (st === 2 && soloUm && soloPlayingAt > soloUm && Date.now() - soloUm < 1500 && !S.paused) {
+    // iPhone wouldn't allow sound yet: keep it playing muted until you tap the video once
+    soloUm = 0; soloPost('mute'); soloPost('playVideo');
+    if (!S.soundHint) { S.soundHint = true; toast('Tap the video once to turn the sound on'); }
+  }
+}
+if (SOLO) {
+  // hide the player while you swipe, show it again when the next clip settles
+  feedEl.addEventListener('scroll', () => {
+    const card = cardEl(S.active); if (!soloBox || !card) return;
+    soloBox.classList.toggle('away', Math.abs(feedEl.scrollTop - card.offsetTop) > 30);
+  }, {passive: true});
+  addEventListener('resize', soloPlace);
+  // a tap that lands on the player (blur moves focus into it) is what unlocks autoplay and sound
+  addEventListener('blur', () => setTimeout(() => { if (document.activeElement === solo) { soloTapped = true; if (!S.muted) { soloUm = Date.now(); soloPost('unMute'); } } }, 0));
+}
+
 // The next clip is loaded paused in the background, so moving to it is instant.
 function mount(i, warm = false) {
   const it = S.items[i], card = cardEl(i);
   if (!it || !card || !S.started) return;
   if (card.dataset.state) { if (!warm && card.dataset.state === 'warm') activate(card); return; }
+  if (SOLO && it.platform === 'youtube') {  // iPhone: the shared player does the playing
+    if (warm) return;
+    card.dataset.state = 'live'; card.classList.add('playing'); S.paused = false; soloPlay(it); return;
+  }
   const fr = card.querySelector('.frame');
   const auto = IOS ? 1 : warm ? 0 : 1, m = warm || S.muted || IOS ? 1 : 0;  // on iPhone even the preloaded clip starts (muted), then pauses
   card.dataset.state = warm ? 'warm' : 'live';
@@ -573,6 +642,7 @@ addEventListener('message', e => {
   if (!/(^|\.)youtube\.com$/.test(host)) return;
   let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (err) { return; }
   const st = d?.info?.playerState; if (st === undefined) return;
+  if (solo && e.source === solo.contentWindow) return soloOnState(st);
   for (const f of feedEl.querySelectorAll('.card[data-state] iframe')) if (f.contentWindow === e.source) {
     const card = f.closest('.card'); card.dataset.ps = st;
     if (IOS && st === 1) iosPlaying(card);
@@ -597,6 +667,13 @@ function unmount(card) {
 function cmd(card, what) {
   const it = S.items[+card.dataset.i], f = card.querySelector('iframe'), v = card.querySelector('video');
   if (v) { if (what === 'play') playVid(v); if (what === 'pause') v.pause(); if (what === 'mute') v.muted = true; if (what === 'unmute') v.muted = false; return; }
+  if (SOLO && it.platform === 'youtube') {
+    if (+card.dataset.i !== S.active && what !== 'pause') return;
+    if (what === 'ccon') return soloPost('loadModule', ['captions']);
+    if (what === 'ccoff') return soloPost('unloadModule', ['captions']);
+    if (what === 'unmute') soloUm = Date.now();
+    return soloPost({play: 'playVideo', pause: 'pauseVideo', mute: 'mute', unmute: 'unMute'}[what]);
+  }
   if (!f) return;
   if (it.platform === 'youtube') {
     const post = (func, args = []) => f.contentWindow.postMessage(JSON.stringify({event: 'command', func, args}), '*');
@@ -736,7 +813,7 @@ function act(i, what, btn) {
     api('/api/untie', {method: 'POST', body: {item_id: it.id, knot_id: knotCtx()}}).then(r => {
       it.knots = [];
       const list = r.avoid.length ? r.avoid.join(', ') : 'this clip';
-      toast('Untied. Avoiding ' + list, () => api('/api/unavoid', {method: 'POST', body: {tags: r.avoid, item_id: it.id}}).then(() => toast('Undone')));
+      toast('Cut. Avoiding ' + list, () => api('/api/unavoid', {method: 'POST', body: {tags: r.avoid, item_id: it.id}}).then(() => toast('Undone')));
     }).catch(e => toast(e.message));
     step(1);
   } else if (what === 'tie') {
@@ -750,16 +827,16 @@ function act(i, what, btn) {
   card.querySelector('.rb.dis').classList.toggle('on', !!it.disliked);
 }
 
-/* ---------------- tying ---------------- */
+/* ---------------- connecting ---------------- */
 let tieFor = -1;
 function openTie(i, anchor) {
   tieFor = i;
   const pop = $('#tiepop'), it = S.items[i];
-  pop.innerHTML = `<h3>Tie to a knot</h3><p>Tied clips teach that knot what to find next.</p>
+  pop.innerHTML = `<h3>Connect to a pick</h3><p>Connected clips teach that pick what to find next.</p>
     <div class="kl">${S.knots.map((k, n) => `<button class="kb ${it.knots.includes(k.id) ? 'on' : ''}" data-k="${k.id}">
       <span class="num">${n < 9 ? n + 1 : ''}</span><span class="nm">${esc(k.name)}</span><span class="ck">${it.knots.includes(k.id) ? '✓' : ''}</span></button>`).join('')
-      || '<p style="margin:0">No knots yet. Name your first one below.</p>'}</div>
-    <form class="newk"><input class="inp" placeholder="New knot, e.g. Skate" maxlength="40" aria-label="New knot name"><button class="btn thistle" style="min-height:42px;padding:8px 14px">Tie</button></form>`;
+      || '<p style="margin:0">No picks yet. Name your first one below.</p>'}</div>
+    <form class="newk"><input class="inp" placeholder="New pick, e.g. Skate" maxlength="40" aria-label="New pick name"><button class="btn thistle" style="min-height:42px;padding:8px 14px">Connect</button></form>`;
   pop.classList.add('on');
   const r = anchor.getBoundingClientRect();
   pop.style.left = Math.max(8, Math.min(innerWidth - 300, r.left - 300 - 12 > 0 ? r.left - 302 : r.right + 12)) + 'px';
@@ -785,9 +862,9 @@ async function toggleTie(i, kid) {
   const card = cardEl(i), b = card.querySelector('.rb.tie');
   b.classList.toggle('on', it.knots.length > 0);
   b.innerHTML = I.tie + (it.knots.length ? `<span class="n">${it.knots.length}</span>` : '');
-  card.querySelector('.why').textContent = it.knots.length ? 'Tied to ' + it.knots.map(knotName).join(', ') : '';
+  card.querySelector('.why').textContent = it.knots.length ? 'Connected to ' + it.knots.map(knotName).join(', ') : '';
   const k = S.knots.find(k => k.id === kid); if (k) k.n += on ? 1 : -1;
-  toast(on ? `Tied to ${knotName(kid)}. It’ll find more like this` : `Taken out of ${knotName(kid)}`);
+  toast(on ? `Connected to ${knotName(kid)}. It’ll find more like this` : `Taken out of ${knotName(kid)}`);
   if ($('#tiepop').classList.contains('on')) openTie(i, b);
 }
 
@@ -807,7 +884,7 @@ function renderStart() {
         ${[...picked].filter(p => !SUGGEST.includes(p)).map(s => `<button data-s="${esc(s)}" class="on">${esc(s)}</button>`).join('')}</div>
       <form class="addint" id="addint"><input class="inp" placeholder="Add your own, e.g. drifting" aria-label="Add an interest"><button class="btn ghost">Add</button></form>
       <div class="sbtns"><button class="btn" id="go">Start scrolling</button><button class="link" id="wander">Skip, just explore randomly</button></div>
-      <p class="keys"><kbd>S</kbd> / <kbd>↓</kbd> / scroll wheel next · <kbd>W</kbd> / <kbd>↑</kbd> back · <kbd>L</kbd> like · <kbd>D</kbd> dislike · <kbd>T</kbd> tie · <kbd>U</kbd> untie</p></div>`;
+      <p class="keys"><kbd>S</kbd> / <kbd>↓</kbd> / scroll wheel next · <kbd>W</kbd> / <kbd>↑</kbd> back · <kbd>L</kbd> like · <kbd>D</kbd> dislike · <kbd>T</kbd> connect · <kbd>U</kbd> cut</p></div>`;
     $('#pick').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; picked.has(b.dataset.s) ? picked.delete(b.dataset.s) : picked.add(b.dataset.s); b.classList.toggle('on'); };
     $('#addint').onsubmit = e => { e.preventDefault(); const v = e.target.querySelector('input').value.trim().toLowerCase(); if (v) { picked.add(v); renderStart(); $('#addint input').focus(); } };
     $('#wander').onclick = () => begin('random');
@@ -854,20 +931,20 @@ async function tabKnots() {
   P().innerHTML = '<p class="hint">Loading…</p>';
   const prof = await api('/api/profile');
   P().innerHTML = `
-    <h3>Your knots</h3>
-    <p class="hint" style="margin-bottom:14px">A knot is a mood or topic you tie clips to while scrolling. Each one searches for its keywords and learns from every clip you tie, so exploring it gets better the more you tie.</p>
+    <h3>Your picks</h3>
+    <p class="hint" style="margin-bottom:14px">A pick is a mood or topic you connect clips to while scrolling. Each one searches for its keywords and learns from every clip you connect, so exploring it gets better the more you connect.</p>
     ${prof.knots.map(k => `<div class="kcard"><div class="kh"><b>${esc(k.name)}</b>
         <button class="sm" data-explore="${k.id}">Explore</button><button class="sm" data-edit="${k.id}">Edit</button><button class="sm" data-del="${k.id}">Delete</button></div>
-      <div class="sub">${k.tied} tied · searches: ${esc(k.keywords.join(', ') || k.name)}</div>
+      <div class="sub">${k.tied} connected · searches: ${esc(k.keywords.join(', ') || k.name)}</div>
       ${k.learned.length ? `<div class="sub" style="margin-bottom:4px">Learned so far:</div><div class="mini">${k.learned.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
       ${k.less.length ? `<div class="sub" style="margin:8px 0 4px">Showing less:</div><div class="mini">${k.less.map(t => `<span style="opacity:.7">${esc(t)}</span>`).join('')}</div>` : ''}</div>`).join('')
-      || '<p class="hint">No knots yet. Make one here, or hit the knot button on any clip.</p>'}
-    <div class="row"><button class="btn thistle" id="newKnot">New knot</button></div>`;
+      || '<p class="hint">No picks yet. Make one here, or hit the connect button on any clip.</p>'}
+    <div class="row"><button class="btn thistle" id="newKnot">New pick</button></div>`;
   $('#newKnot').onclick = () => { editing = {name: '', keywords: []}; knotEditor(); };
   P().querySelectorAll('[data-explore]').forEach(b => b.onclick = () => { closePanel(); setMode('knot:' + b.dataset.explore); });
   P().querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { editing = structuredClone(S.knots.find(k => k.id === +b.dataset.edit)); knotEditor(); });
   P().querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-    if (!b.classList.contains('warn')) { b.classList.add('warn'); b.textContent = 'Untie all?'; return; }
+    if (!b.classList.contains('warn')) { b.classList.add('warn'); b.textContent = 'Delete this pick?'; return; }
     await api('/api/knots/' + b.dataset.del, {method: 'DELETE'});
     const wasCur = S.mode === 'knot:' + b.dataset.del;
     await loadState(); tabKnots(); if (wasCur) setMode('random');
@@ -876,18 +953,18 @@ async function tabKnots() {
 function knotEditor() {
   const k = editing;
   P().innerHTML = `
-    <h3>${k.id ? 'Edit knot' : 'New knot'}</h3>
+    <h3>${k.id ? 'Edit pick' : 'New pick'}</h3>
     <label class="f" for="kn">Name</label><input class="inp" id="kn" value="${esc(k.name)}" maxlength="40" placeholder="e.g. Skate, Late-night food, Car stuff">
     <label class="f" for="kk">Keywords to search for (comma separated)</label>
     <input class="inp" id="kk" value="${esc((k.keywords || []).join(', '))}" placeholder="e.g. skateboarding, kickflip, skatepark">
-    <p class="hint">Leave it empty to just use the name. You don’t need many: the knot picks up more on its own from the clips you tie.</p>
+    <p class="hint">Leave it empty to just use the name. You don’t need many: the pick learns more on its own from the clips you connect.</p>
     <div class="row"><button class="btn thistle" id="ksave">Save and explore</button><button class="btn ghost" id="kcancel">Cancel</button></div>
     <div class="msg err" id="kmsg"></div>`;
   $('#kn').focus();
   $('#kcancel').onclick = () => { editing = null; tabKnots(); };
   $('#ksave').onclick = async () => {
     const name = $('#kn').value.trim();
-    if (!name) { $('#kmsg').textContent = 'Give the knot a name.'; return; }
+    if (!name) { $('#kmsg').textContent = 'Give the pick a name.'; return; }
     try {
       const r = await api('/api/knots', {method: 'POST', body: {id: k.id, name, keywords: csv($('#kk').value)}});
       editing = null; await loadState(); closePanel(); S.mode = ''; setMode('knot:' + r.id);
@@ -899,7 +976,7 @@ function tabInterests() {
   const save = async () => { await api('/api/interests', {method: 'POST', body: {interests: S.interests}}); };
   P().innerHTML = `
     <h3>Interests</h3>
-    <p class="hint" style="margin-bottom:12px">These steer your For you feed and get searched for fresh clips. Your likes, ties and watch time shape it on top of this.</p>
+    <p class="hint" style="margin-bottom:12px">These steer your For you feed and get searched for fresh clips. Your likes, connections and watch time shape it on top of this.</p>
     <div class="ichips">${S.interests.map((t, i) => `<span class="ichip">${esc(t)}<button data-rm="${i}" aria-label="Remove ${esc(t)}">×</button></span>`).join('') || '<span class="hint">None yet.</span>'}</div>
     <form class="addint" id="intf" style="margin:14px 0 0;max-width:none"><input class="inp" placeholder="Add an interest" aria-label="Add an interest"><button class="btn ghost">Add</button></form>
     <h3>Ideas</h3><div class="pick" style="justify-content:flex-start">${SUGGEST.filter(s => !S.interests.includes(s)).map(s => `<button data-add="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
@@ -918,14 +995,14 @@ async function tabTaste() {
     <div class="stats"><div class="stat"><b>${(ev.view || 0) + (ev.skip || 0)}</b><span>clips seen</span></div>
       <div class="stat"><b>${ev.like || 0}</b><span>liked</span></div><div class="stat"><b>${Math.round(t.watch_ms / 60000)}</b><span>min watched</span></div></div>
     <h3>What you’re into</h3>
-    ${t.top.length ? `<div class="bars">${bars(t.top, max)}</div>` : '<p class="hint">Scroll a bit and this fills in. Watching longer, liking and tying count for a clip’s tags. Quick skips count against them.</p>'}
+    ${t.top.length ? `<div class="bars">${bars(t.top, max)}</div>` : '<p class="hint">Scroll a bit and this fills in. Watching longer, liking and connecting count for a clip’s tags. Quick skips count against them.</p>'}
     ${t.bottom.length ? `<h3>What you skip</h3><div class="bars">${bars(t.bottom, min, true)}</div>` : ''}
     <h3>Clip pool</h3>
     <div class="bars">${Object.entries(t.platforms).map(([p, n]) => `<div class="bar"><span class="t">${esc(PF[p] || p)}</span><span class="track"><span class="fill" style="width:${Math.round(n / pmax * 100)}%"></span></span><span class="v">${n}</span></div>`).join('') || '<p class="hint">Nothing pulled yet.</p>'}</div>
-    <h3>Untied (avoiding everywhere)</h3>
-    ${t.avoid.length ? `<div class="ichips">${t.avoid.map(a => `<span class="ichip" style="background:#ffb0b8">${esc(a)}<button data-allow="${esc(a)}" aria-label="Allow ${esc(a)} again" title="Allow again">×</button></span>`).join('')}</div>` : '<p class="hint">Nothing yet. Untie a clip (scissors, or <kbd>U</kbd>) to stop seeing that creator and its hashtags.</p>'}
+    <h3>Cut (avoiding everywhere)</h3>
+    ${t.avoid.length ? `<div class="ichips">${t.avoid.map(a => `<span class="ichip" style="background:#ffb0b8">${esc(a)}<button data-allow="${esc(a)}" aria-label="Allow ${esc(a)} again" title="Allow again">×</button></span>`).join('')}</div>` : '<p class="hint">Nothing yet. Cut a clip (scissors, or <kbd>U</kbd>) to stop seeing that creator and its hashtags.</p>'}
     ${t.errors.length ? `<h3>Recent hiccups</h3>${t.errors.map(([ts, w, m]) => `<p class="hint">${esc(w)}: ${esc(m)}</p>`).join('')}` : ''}
-    <h3>Start over</h3><p class="hint">Clears likes, skips and watch history. Knots, ties and interests stay.</p>
+    <h3>Start over</h3><p class="hint">Clears likes, skips and watch history. Picks, connections and interests stay.</p>
     <div class="row"><button class="btn ghost" id="reset">Reset my taste</button></div>`;
   P().querySelectorAll('[data-allow]').forEach(b => b.onclick = async () => { await api('/api/unavoid', {method: 'POST', body: {tags: [b.dataset.allow]}}); toast(b.dataset.allow + ' is allowed again'); tabTaste(); });
   $('#reset').onclick = async e => {
@@ -938,7 +1015,7 @@ async function tabTaste() {
 async function tabAdd() {
   const srcs = await api('/api/sources').catch(() => []);
   const base = location.origin + location.pathname;
-  const bm = `javascript:void(window.open('${base}?add='+encodeURIComponent(location.href)+'&knot='+encodeURIComponent(prompt('Tie to which knot? (blank = none)')||'')))`;
+  const bm = `javascript:void(window.open('${base}?add='+encodeURIComponent(location.href)+'&pick='+encodeURIComponent(prompt('Connect to which pick? (blank = none)')||'')))`;
   P().innerHTML = `
     <h3>Follow YouTube creators</h3>
     <p class="hint">Their Shorts get harvested into Random on their own, and latitude also finds creators by itself as you scroll. Following just guarantees your favorites.</p>
@@ -950,14 +1027,14 @@ async function tabAdd() {
     <h3>Paste links</h3>
     <p class="hint">YouTube Shorts or video links, one per line.</p>
     <textarea class="inp" id="lt" aria-label="Links" placeholder="https://youtube.com/shorts/…&#10;https://youtu.be/…"></textarea>
-    <label class="f" for="lk">Tie them to</label>
-    <select class="inp" id="lk"><option value="">No knot</option>${S.knots.map(k => `<option value="${k.id}">${esc(k.name)}</option>`).join('')}</select>
+    <label class="f" for="lk">Connect them to</label>
+    <select class="inp" id="lk"><option value="">No pick</option>${S.knots.map(k => `<option value="${k.id}">${esc(k.name)}</option>`).join('')}</select>
     <div class="row"><button class="btn" id="ladd">Add</button></div><div class="msg" id="lmsg"></div>
 
     <h3>Share from the YouTube app</h3>
-    <p class="hint">Set this up once. Then tap <b>Share → latitude</b> on any Short in the YouTube app and it opens latitude with that Short added, tied to a knot if you want.</p>
-    <p class="hint"><b>iPhone (Shortcuts app):</b> new shortcut → turn on “Show in Share Sheet” and set it to receive URLs → add “URL” with this address, with <i>Shortcut Input</i> right after add= → add “Open URLs”. Change Skate to any knot name, or delete &amp;knot=Skate.</p>
-    <code class="box">${esc(base)}?add=<i>Shortcut Input</i>&amp;knot=Skate</code>
+    <p class="hint">Set this up once. Then tap <b>Share → latitude</b> on any Short in the YouTube app and it opens latitude with that Short added, connected to a pick if you want.</p>
+    <p class="hint"><b>iPhone (Shortcuts app):</b> new shortcut → turn on “Show in Share Sheet” and set it to receive URLs → add “URL” with this address, with <i>Shortcut Input</i> right after add= → add “Open URLs”. Change Skate to any pick name, or delete &amp;pick=Skate.</p>
+    <code class="box">${esc(base)}?add=<i>Shortcut Input</i>&amp;pick=Skate</code>
     <p class="hint"><b>Android:</b> install the free “HTTP Shortcuts” app → new shortcut → “Browser shortcut” to the same address, with the shared text as the add value → turn on “Show in Share menu”.</p>
     <h3>On your laptop</h3>
     <p class="hint">Drag this button to your bookmarks bar. On any YouTube video page, click it to send that video to latitude.</p>
@@ -992,7 +1069,7 @@ function tabSettings() {
         <div class="bar"><span class="t">Discovery</span>${bar(45 - qd.search, 45)}<span class="v">${45 - qd.search}/45</span></div>
         <div class="bar"><span class="t">Harvesting</span>${bar(4500 - qd.units, 4500)}<span class="v">${Math.round((4500 - qd.units) / 45)}%</span></div>
       </div>
-      <p class="hint">Discovery searches find new Shorts plus the creators behind them (up to 50 per search). Harvesting pulls 50 Shorts from a creator knot already knows for 1 unit, so this device can get up to ${(qd.units * 50).toLocaleString()} more Shorts today. Each device gets its own share of the key’s daily quota. It resets at midnight Pacific. Knot knows ${S.creators} creators so far.</p>
+      <p class="hint">Discovery searches find new Shorts plus the creators behind them (up to 50 per search). Harvesting pulls 50 Shorts from a creator latitude already knows for 1 unit, so this device can get up to ${(qd.units * 50).toLocaleString()} more Shorts today. Each device gets its own share of the key’s daily quota. It resets at midnight Pacific. latitude knows ${S.creators} creators so far.</p>
       ${S.quotaResting ? '<p class="hint" style="color:var(--gold)">YouTube says today’s quota is used up. It resets at midnight Pacific.</p>' : ''}`
     : `<p class="hint">latitude needs a free YouTube key to find Shorts. Add it below.</p>`}
     <h3>YouTube API key</h3>
@@ -1005,7 +1082,7 @@ function tabSettings() {
     <h3>Account and sync</h3>
     ${acctHTML()}
     <h3>Bring in your laptop data</h3>
-    <p class="hint">Moves your knots, likes, ties, boards and the 1,000+ creators knot found into this account. On the laptop, in your knot folder, run <kbd>python3 tools/export_knotdb.py</kbd>, then pick the file it makes (<kbd>knot-export.json</kbd>).</p>
+    <p class="hint">Moves your picks, likes, connections, boards and the 1,000+ creators your laptop found into this account. On the laptop, in your knot folder, run <kbd>python3 tools/export_knotdb.py</kbd>, then pick the file it makes (<kbd>knot-export.json</kbd>).</p>
     <div class="row"><label class="btn ghost" style="cursor:pointer">Choose knot-export.json<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
     <div class="msg" id="impmsg"></div>
     <h3>Install it like an app</h3>
@@ -1015,16 +1092,16 @@ function tabSettings() {
       <span><kbd>S</kbd> <kbd>↓</kbd> wheel</span><span>Next Short</span>
       <span><kbd>W</kbd> <kbd>↑</kbd></span><span>Back</span>
       <span><kbd>Space</kbd> / click</span><span>Pause or play</span>
-      <span><kbd>L</kbd> / double-click</span><span>Like (counts extra in the knot you’re exploring)</span>
+      <span><kbd>L</kbd> / double-click</span><span>Like (counts extra in the pick you’re exploring)</span>
       <span><kbd>D</kbd></span><span>Dislike: less like this</span>
-      <span><kbd>T</kbd></span><span>Tie to a knot (then <kbd>1</kbd>–<kbd>9</kbd>)</span>
+      <span><kbd>T</kbd></span><span>Connect to a pick (then <kbd>1</kbd>–<kbd>9</kbd>)</span>
       <span><kbd>B</kbd></span><span>Save to a board (then <kbd>1</kbd>–<kbd>9</kbd>)</span>
-      <span><kbd>U</kbd></span><span>Untie: avoid that creator and its hashtags</span>
+      <span><kbd>U</kbd></span><span>Cut: avoid that creator and its hashtags</span>
       <span><kbd>X</kbd> / Mix button</span><span>Focused, Balanced, or Mix it up: how much the feed branches out</span>
       <span>Double-click a tag</span><span>Super focus on it (double-click again, or \u00d7 up top, to stop)</span>
       <span><kbd>G</kbd></span><span>Open your boards</span>
       <span><kbd>M</kbd></span><span>Sound on or off</span>
-      <span><kbd>R</kbd> <kbd>F</kbd> <kbd>1</kbd>–<kbd>9</kbd></span><span>Random, For you, or explore a knot</span>
+      <span><kbd>R</kbd> <kbd>F</kbd> <kbd>1</kbd>–<kbd>9</kbd></span><span>Random, For you, or explore a pick</span>
       <span><kbd>O</kbd></span><span>Open on YouTube</span>
       <span><kbd>C</kbd> / CC button</span><span>Captions (subtitles) on or off</span>
       <span><kbd>I</kbd> / ⓘ button</span><span>Show or hide creator, title and tags</span>
@@ -1046,10 +1123,10 @@ function tabSettings() {
     msg.className = 'msg'; msg.textContent = 'Importing…';
     try {
       const data = JSON.parse(await f.text());
-      if (data.kind !== 'knot-export') throw new Error('That isn’t a knot export file');
+      if (data.kind !== 'knot-export') throw new Error('That isn’t a latitude export file');
       if (window.KnotSync) await window.KnotSync.importState(data.state); else window.KnotEngine.commit({o: 'state', st: data.state});
       msg.className = 'msg ok';
-      msg.textContent = `Imported ${Object.keys(data.state.knots).length} knots, ${data.state.events.length} likes and views, ${Object.keys(data.state.creators).length} creators and ${Object.keys(data.state.boards).length} boards.`;
+      msg.textContent = `Imported ${Object.keys(data.state.knots).length} picks, ${data.state.events.length} likes and views, ${Object.keys(data.state.creators).length} creators and ${Object.keys(data.state.boards).length} boards.`;
       await loadState(); resetFeed();
     } catch (err) { msg.className = 'msg err'; msg.textContent = 'Import failed: ' + err.message; }
     e.target.value = '';
@@ -1080,7 +1157,7 @@ function acctHTML() {
   const word = syncWord();
   return `<div class="acct"><div><b>${esc(u.name || u.email)}</b><span class="hint" style="display:block;margin:0">${esc(u.email || '')} · <span id="syncword">${esc(word)}</span></span></div>
     <button class="btn ghost" id="signout">Sign out</button></div>
-    <p class="hint">Sign in with the same account on your phone and laptop. Likes, knots, boards, focus and mix sync within seconds.</p>`;
+    <p class="hint">Sign in with the same account on your phone and laptop. Likes, picks, boards, focus and mix sync within seconds.</p>`;
 }
 function wireAcct() {
   $('#signin') && ($('#signin').onclick = () => window.KnotSync ? window.KnotSync.signIn() : toast('Sync isn’t set up'));
@@ -1104,15 +1181,15 @@ async function handleShare() {
   history.replaceState(null, '', location.pathname);
   try {
     const iid = await window.KnotEngine.addLink(url);
-    const kid = window.KnotEngine.knotBy(qs.get('knot'));
+    const kid = window.KnotEngine.knotBy(qs.get('pick') || qs.get('knot'));
     if (kid) await api('/api/tie', {method: 'POST', body: {item_id: iid, knot_id: kid, on: true}});
     await loadState();
-    toast('Added' + (kid ? ' and tied to ' + knotName(kid) : '') + ' ✓');
+    toast('Added' + (kid ? ' and connected to ' + knotName(kid) : '') + ' ✓');
   } catch (e) { toast('Couldn’t add that: ' + e.message); }
 }
 
 /* ---------- glue for boards.js, idle mode, ambient ---------- */
-function pauseFeed() { finishWatch(); feedEl.querySelectorAll('.card[data-state]').forEach(unmount); }
+function pauseFeed() { finishWatch(); feedEl.querySelectorAll('.card[data-state]').forEach(unmount); if (soloBox) { soloPost('pauseVideo'); soloBox.classList.remove('on'); } }
 function resumeFeed() {
   if (!S.started || S.active < 0) return;
   S.watchAcc = 0; S.watchFrom = performance.now(); mount(S.active);
@@ -1131,7 +1208,7 @@ $('#openBoards').onclick = () => window.openBoards?.();
 renderMute();
 window.K = {S, $, esc, api, toast, I, ago, cardEl, cmd, pauseFeed, resumeFeed, knotName, ifr, store, toggleMute};
 
-$('#start').innerHTML = '<div class="sbox"><img src="logo.svg" alt="" class="spin"><p class="tag-line">Loading your knots…</p></div>';
+$('#start').innerHTML = '<div class="sbox"><img src="logo.svg" alt="" class="spin"><p class="tag-line">Loading your picks…</p></div>';
 window.KnotBoot.whenReady(() => loadState().then(() => { renderStart(); resetFeed(); handleShare(); })
   .catch(e => { $('#start').innerHTML = `<div class="sbox"><img src="logo.svg" alt=""><h2>Something went wrong</h2><p class="tag-line">${esc(e.message)}</p></div>`; }));
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

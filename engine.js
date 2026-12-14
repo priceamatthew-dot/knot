@@ -974,7 +974,7 @@ async function handle(path, opt = {}) {
     }
     if (p === '/api/knots') {
       const name = String(b.name || '').trim().slice(0, 40);
-      if (!name) throw new Error('Give the knot a name');
+      if (!name) throw new Error('Give the pick a name');
       const kws = norm(b.keywords && b.keywords.length ? b.keywords : [name]);
       const old = b.id ? st.knots[+b.id] : null;
       const k = {id: old ? old.id : newId(), name, keywords: kws, created: old ? old.created : now()};
