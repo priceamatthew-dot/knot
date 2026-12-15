@@ -82,6 +82,7 @@ function norm(tags) {
 const parseYouTube = url => (String(url || '').match(/(?:youtube\.com\/(?:shorts\/|watch\?(?:.*&)?v=|embed\/|live\/)|youtu\.be\/)([\w-]{11})/) || [])[1] || null;
 const topicTag = t => !(PLATFORMS.has(t) || t.startsWith('@') || t.startsWith('u/'));
 const creatorTag = name => '@' + String(name || '').replace(/^@/, '').toLowerCase();
+const isKw = t => t.startsWith('kw:') || t.startsWith('ckw:');  // search labels, not taste
 
 /* ------------------------------------------------------------------ IndexedDB (local cache: works offline, starts fast) */
 const IDB = {
@@ -243,7 +244,7 @@ function foldOld(force) {
   for (const e of old) {
     const it = itemOf(e.item_id); if (!it) continue;
     const w = eventWeight(e) * 0.5 ** ((T0 - e.ts) / HALF_LIFE);
-    for (const t of it.tags) if (!PLATFORMS.has(t) && !t.startsWith('kw:')) F.aff[t] = (F.aff[t] || 0) + w;
+    for (const t of it.tags) if (!PLATFORMS.has(t) && !isKw(t)) F.aff[t] = (F.aff[t] || 0) + w;
     if (e.knot_id) {
       const kw = knotEventWeight(e.type, e.ms), kl = F.kl[e.knot_id] || (F.kl[e.knot_id] = {});
       if (kw) for (const t of it.tags) if (!PLATFORMS.has(t)) kl[t] = (kl[t] || 0) + kw;
@@ -357,7 +358,8 @@ async function discover(term) { return searchOk() ? ytSearch(term) : 0; }
 async function harvest(cid, extra = []) {
   const cr = st.creators[cid] || {tags: [], name: ''};
   const lc = loc.cr[cid] || {last_pull: 0, tok: ''};
-  const tags = [...new Set(cr.tags.concat(extra))];
+  // what a creator was found under is only a hint about any one video of theirs: store it as ckw:, not kw:
+  const tags = [...new Set(cr.tags.concat(extra).map(t => t.startsWith('kw:') ? 'c' + t : t).filter(t => !t.startsWith('sim:')))];
   let n = 0, tok = lc.tok || '';
   if (now() - (lc.last_pull || 0) > 20 * 3600 && tok !== 'none') tok = '';  // been a while: start from their newest
   if (unitsOk() && tok !== 'none') {
@@ -504,7 +506,7 @@ function globalAff() {
   const aff = new DefMap(() => 0), t = now();
   const fd = 0.5 ** ((t - st.fold.T0) / HALF_LIFE);
   for (const [k, v] of Object.entries(st.fold.aff)) aff.add(k, v * fd);
-  const add = (tags, w, ts) => { w *= 0.5 ** ((t - (ts || t)) / HALF_LIFE); for (const g of tags) if (!PLATFORMS.has(g) && !g.startsWith('kw:')) aff.add(g, w); };
+  const add = (tags, w, ts) => { w *= 0.5 ** ((t - (ts || t)) / HALF_LIFE); for (const g of tags) if (!PLATFORMS.has(g) && !isKw(g)) aff.add(g, w); };
   for (const e of st.events) { const it = itemOf(e.item_id); if (it) add(it.tags, eventWeight(e), e.ts); }
   for (const [k, ts] of Object.entries(st.ties)) { const it = itemOf(k.split('|')[0]); if (it) add(it.tags, 4.0, ts); }
   for (const [k, ts] of Object.entries(st.pins)) { const it = itemOf(k.split('|')[0]); if (it) add(it.tags, 3.5, ts); }
@@ -548,18 +550,19 @@ function knotProfile(keywords, tied, kev = [], kid = null) {
   if (kid != null) for (const [t, v] of Object.entries(st.fold.kl[kid] || {})) if (!core.has(t)) learned.add(t, v);
   for (const [typ, ms, tags] of kev) {
     const w = knotEventWeight(typ, ms);
-    for (const t of tags) if (!PLATFORMS.has(t) && !core.has(t)) learned.add(t, w);
+    for (const t of tags) if (!PLATFORMS.has(t) && !core.has(t) && !isKw(t)) learned.add(t, w);
   }
-  for (const it of tied) for (const t of it.tags) if (!PLATFORMS.has(t)) learned.add(t, topicTag(t) ? 2.0 : 1.5);
+  for (const it of tied) for (const t of it.tags) if (!PLATFORMS.has(t) && !isKw(t)) learned.add(t, topicTag(t) ? 2.0 : 1.5);
+  for (const t of [...learned.keys()]) if (isKw(t)) learned.delete(t);
   for (const [t, v] of learned) prof.add(t, compress(v));  // diminishing returns
-  for (const kw of kws) { prof.add('kw:' + kw, 5); prof.add('#' + kw.replace(/ /g, ''), 3); }
+  for (const kw of kws) { prof.add('kw:' + kw, 5); prof.add('#' + kw.replace(/ /g, ''), 3); prof.add('ckw:' + kw, 1.5); }
   return [prof, kws];
 }
 const kscore = (it, prof, kws) => { const title = (it.title || '').toLowerCase(); let s = 0; for (const t of it.tags) s += prof.get(t); for (const kw of kws) if (title.includes(kw)) s += 2.5; return s; };
 function bestReason(it, prof) {
   let best = [0, ''];
   for (const t of it.tags) { const v = prof.get ? prof.get(t) : (prof[t] || 0); if (v > best[0]) best = [v, t]; }
-  return best[0] <= 0 ? '' : best[1].startsWith('kw:') ? best[1].slice(3) : best[1];
+  return best[0] <= 0 ? '' : best[1].startsWith('kw:') ? best[1].slice(3) : best[1].startsWith('ckw:') ? best[1].slice(4) : best[1];
 }
 function learnedTerms(prof, exclude, n = 3) {
   const out = [];
@@ -568,6 +571,36 @@ function learnedTerms(prof, exclude, n = 3) {
     if (out.length >= n) break;
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ pick filter
+   Inside a pick, a clip has to prove it belongs to that pick. Your overall taste, your other picks and the
+   For you feed don't count. A clip that belongs to a different pick (and not this one) is kept out. */
+function otherPickWords(k) {
+  const mine = new Set(norm(k.keywords.length ? k.keywords : [k.name]));
+  const out = new Set();
+  for (const o of knotsList()) if (o.id !== k.id) for (const w of norm(o.keywords.length ? o.keywords : [o.name])) if (!mine.has(w)) out.add(w);
+  return out;
+}
+function pickFilter(k, prof, kws, rel) {
+  const other = otherPickWords(k);
+  const tiedRefs = new Set(tiedItems(k.id).map(it => it.ref).filter(Boolean));
+  const strongLearned = new Set([...prof].filter(([t, v]) => v >= 2.4 && topicTag(t) && !isKw(t) && !t.startsWith('@')).map(p => p[0]));
+  const relWords = [...rel].map(t => t.replace(/^(kw:|#)/, '')).filter(w => !other.has(w));
+  const says = (it, title, w) => it.tags.includes('kw:' + w) || it.tags.includes('#' + w.replace(/ /g, '')) || (w.length > 3 && title.includes(w));
+  return it => {
+    const title = (it.title || '').toLowerCase();
+    const core = kws.some(w => says(it, title, w));
+    const clash = [...other].some(w => says(it, title, w));
+    if (clash && !core) return 0;                                  // e.g. a skateboarding clip inside Game dev
+    if (core) return 3;                                            // it's about this pick's keywords
+    if (it.ref && tiedRefs.has(it.ref)) return 2;                  // from a creator you connected to this pick
+    if (relWords.some(w => says(it, title, w))) return 1.5;        // a close neighbour of this pick's topic
+    if (it.tags.some(t => strongLearned.has(t))) return 1.5;       // what this pick learned from your likes in it
+    // its creator is known for this topic, and the clip itself doesn't say it's about something else
+    if (kws.some(w => it.tags.includes('ckw:' + w)) && !it.tags.some(t => t.startsWith('#'))) return 0.8;
+    return 0;                                                      // not about this pick: never shown here
+  };
 }
 
 /* ------------------------------------------------------------------ variety */
@@ -604,10 +637,10 @@ function relatedWords(words, k = 6) {
   for (const w of ws) { score.delete(w); score.delete(w.replace(/ /g, '')); }
   return [...score].sort((a, b) => b[1] - a[1]).slice(0, k).map(p => p[0]);
 }
-function expand(prof, kws, adj) {
+function expand(prof, kws, adj, block = new Set()) {
   const base = new Set(kws);
   for (const [t, v] of [...prof].sort((a, b) => b[1] - a[1]).slice(0, 8)) if (t.startsWith('#') && v > 0) base.add(t.slice(1));
-  const rel = relatedWords(base, 8), out = new Set();
+  const rel = relatedWords(base, 8).filter(r => !block.has(r)), out = new Set();
   for (const r of rel) {
     prof.add('kw:' + r, 3 * adj); prof.add('#' + r.replace(/ /g, ''), 2 * adj);
     out.add('kw:' + r); out.add('#' + r.replace(/ /g, ''));
@@ -725,9 +758,9 @@ function plan(mode) {
     const tied = tiedItems(k.id);
     let [prof, kws] = knotProfile(k.keywords, tied, knotEvents(k.id), k.id);
     if (!kws.length) kws = [k.name.toLowerCase()];
-    const M = mix(), learned = learnedTerms(prof, kws, 2);
-    const terms = focusTerms().concat(kws, relatedWords(kws.concat(learned), M.related), learned);
-    if (canDiscover) disc(terms, M.terms);
+    const M = mix(), block = otherPickWords(k), learned = learnedTerms(prof, kws, 2).filter(t => !block.has(t));
+    const terms = kws.concat(relatedWords(kws.concat(learned), M.related).filter(t => !block.has(t)), learned);
+    if (canDiscover) disc(kws.concat(learned).length ? terms : kws, M.terms);
     const cnt = new DefMap(() => 0);
     for (const it of tied) if (it.ref) cnt.add(it.ref, 1);
     const refs = [...cnt].sort((a, b) => b[1] - a[1]).slice(0, 2).map(p => p[0]);
@@ -812,14 +845,22 @@ function buildFeed(mode, excludeList, limit) {
     if (!k) return {items: [], fetching: false};
     let kws;
     [prof, kws] = knotProfile(k.keywords.length ? k.keywords : [k.name], items.filter(it => (ties.get(it.id) || []).includes(k.id)).concat(tiedItems(k.id).filter(it => !pool.has(it.id))), knotEvents(k.id), k.id);
-    rel = expand(prof, kws, M.adj);
+    const block = otherPickWords(k);
+    rel = expand(prof, kws, M.adj, block);
+    for (const w of block) { prof.set('kw:' + w, Math.min(prof.get('kw:' + w), -4)); prof.set('#' + w.replace(/ /g, ''), Math.min(prof.get('#' + w.replace(/ /g, '')), -3)); }
+    const fits = pickFilter(k, prof, kws, rel);
+    let strong = 0;
     for (const it of unseen) {
-      const s = kscore(it, prof, kws);
-      if (s <= 0 && !inter(focus, it.tags).length) continue;
-      bucket.set(it.id, inter(focus, it.tags).length ? 'focus' : bestKw(it, kws, rel));
-      scored.push([s - pen(it) + 0.4 * taste(it) + boost(it) + 0.6 * novelty(it) - M.fat * tired(it) + gauss(0, M.rand), it]);
+      const fit = fits(it);
+      if (!fit) continue;                                   // only this pick's niche
+      if (fit >= 2) strong++;
+      const f = inter(focus, it.tags).length;               // focus narrows within the pick, never adds to it
+      bucket.set(it.id, f ? 'focus' : bestKw(it, kws, rel));
+      // relevance to THIS pick decides; your general taste only breaks ties
+      const s = kscore(it, prof, kws) + 2.2 * fit;
+      scored.push([s - pen(it) + 0.12 * Math.max(-3, Math.min(3, taste(it))) + boost(it) + 0.3 * novelty(it) - M.fat * tired(it) + gauss(0, M.rand * 0.7), it]);
     }
-    wantMore = scored.length < 25;
+    wantMore = strong < 25;
   }
 
   const byid = id => pool.get(id);
@@ -1052,6 +1093,14 @@ const E = {
     st = (await IDB.get('kv', 'state:' + E.account)) || emptyState();
     loc = (await IDB.get('kv', 'loc:' + E.account)) || {cr: {}, kv: {}};
     if (!pool.size) for (const it of await IDB.all('pool')) if (it && it.id) pool.set(it.id, it);
+    if (!lkv('mig_ckw')) {  // older clips got every topic their creator was ever found under: keep only ones the clip itself shows
+      for (const it of pool.values()) {
+        const title = (it.title || '').toLowerCase(), hs = new Set(it.tags.filter(t => t.startsWith('#')).map(t => t.slice(1)));
+        const fixed = it.tags.map(t => !t.startsWith('kw:') ? t : (title.includes(t.slice(3)) || hs.has(t.slice(3).replace(/ /g, ''))) ? t : 'c' + t);
+        if (fixed.join() !== it.tags.join()) { it.tags = [...new Set(fixed)]; poolDirty.set(it.id, it); }
+      }
+      lkvSet('mig_ckw', 1);
+    }
     foldSeen = new Set(st.fold.seen); foldLiked = new Set(st.fold.liked);
     bump();
     if (pool.size < 150) topUpAsync('random');
